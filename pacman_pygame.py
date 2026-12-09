@@ -93,6 +93,12 @@ def posiciones_iniciales(pacman_id):
             posiciones[player_id] = POS_FANTASMAS[idx_fantasma][:]
             idx_fantasma += 1
     return posiciones
+
+
+def posicion_inicial_fantasma(pacman_id, ghost_id):
+    ghost_ids = [player_id for player_id in range(MAX_JUGADORES) if player_id != pacman_id]
+    idx_fantasma = ghost_ids.index(ghost_id)
+    return POS_FANTASMAS[idx_fantasma][:]
 DIRECCIONES = {
     pygame.K_UP: (0, -1), pygame.K_w: (0, -1),
     pygame.K_DOWN: (0, 1), pygame.K_s: (0, 1),
@@ -127,6 +133,7 @@ def nuevo_estado(pacman_id=0):
         "alive": [True] * MAX_JUGADORES,
         "scores": [0] * MAX_JUGADORES,
         "lives": [3] * MAX_JUGADORES,
+        "ghost_lives": [3] * MAX_JUGADORES,
         "ai_players": [False] + [True] * (MAX_JUGADORES - 1),
         "dots": [list(p) for p in normales],
         "super_dots": [list(p) for p in especiales],
@@ -429,9 +436,14 @@ def dibujar_partida(state, own_id):
         for i in range(MAX_JUGADORES)
     )
     restante_seg = state.get("remaining_seconds", 300)
+    vidas_mostradas = (
+        state["lives"][own_id]
+        if own_id == pacman_id
+        else state.get("ghost_lives", state["lives"])[own_id]
+    )
     screen_text = "RONDA: {}/{} | TIEMPO: {}s | TU ROL: {} | Vidas: {}".format(
         state.get("round", 1), TOTAL_RONDAS, restante_seg, own_role,
-        state["lives"][own_id]
+        vidas_mostradas
     )
     pantalla.blit(FUENTE.render(screen_text, True, AMARILLO), (10, FILAS * TAM + 8))
     pantalla.blit(FUENTE_PEQUENA.render(score_line, True, BLANCO), (10, FILAS * TAM + 39))
@@ -688,7 +700,18 @@ def actualizar_partida():
             or pacman_alcanzo_posicion
             or fantasma_alcanzo_posicion
         ):
-            STATE["alive"][player_id] = False
+            STATE["ghost_lives"][player_id] = max(0, STATE["ghost_lives"][player_id] - 1)
+            STATE["lives"][player_id] = STATE["ghost_lives"][player_id]
+            if STATE["ghost_lives"][player_id] > 0:
+                STATE["positions"][player_id] = posicion_inicial_fantasma(
+                    pacman_id, player_id
+                )
+                STATE["directions"][player_id] = [1, 0]
+                input_directions[player_id] = (0, 0)
+                objetivos_ia[player_id] = None
+                survival_clock[player_id] = now
+            else:
+                STATE["alive"][player_id] = False
             publicar_sonido("pacman-come-fantasma")
 
     ghosts_alive = [

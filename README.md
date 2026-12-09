@@ -14,51 +14,49 @@ Cada ronda termina cuando Pac-Man elimina todos los fantasmas o al cumplirse 300
 
 ## Estructura del repositorio
 
-```
-ProyectoJuego/
-├── juego.py         ← punto de entrada: menú que se repite hasta «Salir» (parte de DF1)
-├── game_logic.py    ← validación de la jugada (DF2) y fin de la ronda / partida (DF3)
-├── server.py        ← servidor, Jugador 1 (por ahora, un comentario)
-├── client.py        ← cliente, Jugadores 2 a 5 (por ahora, un comentario)
-├── diseno/          ← diagramas .rap de la Fase 2
+```text
+proyecto_pacman/
+├── 01_pacman_lan.md       # Requerimientos iniciales del juego
+├── 02_pacman_lan.md       # Requerimientos adicionales
+├── LIBRERIAS_EXTERNAS.md  # Librerías externas utilizadas y su función
+├── PRIVACIDAD_Y_SEGURIDAD.md # Datos intercambiados y consideraciones de seguridad
+├── DOCUMENTO_DE_PRUEBAS.md # Plan, resultados y manejo de errores
+├── pacman_pygame.py       # Código fuente del juego
+├── requirements.txt       # Dependencias para ejecutar desde Python o compilar
+├── buid_exe.bat           # Instala dependencias y genera el ejecutable
+├── pacman.spec            # Configuración de compilación de PyInstaller
+├── sonidos/               # Efectos de sonido del juego
+├── build/                 # Archivos temporales generados al compilar
+├── dist/
+│   └── pacman/
+│       ├── pacman.exe     # Ejecutable del juego
+│       └── _internal/     # Bibliotecas, recursos y dependencias del ejecutable
 ├── LICENSE
 └── README.md
 ```
 
-## Cómo ejecutarlo
+`build/` y `dist/` son directorios generados durante la compilación. El paquete de `dist/pacman/` se construye en modo carpeta (`onedir`), por lo que `pacman.exe` debe permanecer junto a `_internal/` y el resto de los archivos de esa carpeta.
 
-Requiere Python 3 y las dependencias de `requirements.txt`.
+## Cómo ejecutar el juego
 
+En Windows, desde la raíz del repositorio, ejecuta:
+
+```powershell
+.\dist\pacman\pacman.exe
 ```
-python -m pip install -r requirements.txt
-python pacman_pygame.py
+
+También puedes abrir `dist\pacman\pacman.exe` desde el Explorador de archivos. Para distribuir o mover el juego, copia la carpeta completa `dist\pacman\`; no copies únicamente el ejecutable.
+
+## Compilar el ejecutable
+
+Si necesitas regenerar el paquete, ejecuta `buid_exe.bat` desde el Explorador de archivos o desde una terminal de Windows. El script instala las dependencias de `requirements.txt` y PyInstaller, y genera el paquete en `dist\pacman\`.
+
+Para ejecutar el código fuente directamente en lugar del ejecutable:
+
+```powershell
+py -m pip install -r requirements.txt
+py pacman_pygame.py
 ```
-
-**Pruebas rápidas** (lo que se escribe en cada pregunta):
-
-| Programa | Qué probar | Qué se espera |
-|---|---|---|
-| `juego.py` | `5` | «Opcion invalida: use 1 o 2» y vuelve a pedir la opción |
-| `juego.py` | `1` y luego `2` | Mensaje de «Jugar» y después «Salir» |
-| `game_logic.py` (DF2) | Jugador `1`, dirección `9` | «Error de formato: direccion invalida» y vuelve a pedir la jugada |
-| `game_logic.py` (DF2) | Jugador `1`, dirección `1` | «Movimiento bloqueado: pared» (la pared está en 12,9) y vuelve a pedir la jugada |
-| `game_logic.py` (DF2) | Jugador `1`, dirección `4` | «Movimiento aceptado» y posición resultante 13, 10 |
-| `game_logic.py` (DF3) | Ronda `3`, `150` s, `2` capturados | «La ronda continua» |
-| `game_logic.py` (DF3) | Ronda `3`, `0` s, `2` capturados | «FIN: se cumplieron los 300 segundos» y pasa a la ronda 4 |
-| `game_logic.py` (DF3) | Ronda `5`, `0` s, `4` capturados y puntos `10 20 30 5 0` | «GANADOR: JUGADOR 3» con 30 puntos |
-| `game_logic.py` (DF3) | Ronda `5`, `0` s, `4` capturados y puntos `10 20 20 5 0` | «EMPATE en primer lugar: desempate pendiente» |
-
-## Del diagrama de la Fase 2 al código
-
-| Diagrama de la Fase 2 | Archivo y líneas | Qué cambió |
-|---|---|---|
-| DF1 · Menú «1 Jugar / 2 Salir» (RF-01) | `juego.py`, líneas 13–32 | El `Loop` de RAPTOR pasó a un `while`. El `GET menu` es `input()`. Se lee texto, así que cualquier cosa distinta de 1 y 2 («5», «x») muestra «Opcion invalida: use 1 o 2». La opción «Jugar» solo muestra un mensaje; la partida completa va en la Fase 4. |
-| DF2 · Validación de la jugada (RF-04, RF-05, RF-06) | `game_logic.py`, líneas 32–79 | Los `GET` pasaron a `input()` con una función que detecta si lo escrito no es un número (se trata como entrada inválida). Los `Selection` anidados pasaron a `if`. El estado de ejemplo (x = 12, y = 10, pared en 12,9, laberinto 25x21) se asigna al inicio de la función, como en RAPTOR. |
-| DF3 · Fin de ronda, rotación y ganador (RF-07 a RF-11) | `game_logic.py`, líneas 85–171 | Los `GET` pasaron a `input()` con validación de rangos. Los `PUT` que mostraban el número en otra línea (ronda, jugador, ganador, total) siguen igual. Se mantienen las variables sueltas `p1` a `p5`, sin listas, como en el diagrama. |
-
-## Video explicativo
-
-[Pegar aquí el enlace del video]
 
 ## Licencia
 
@@ -67,7 +65,6 @@ Este proyecto se publica bajo la licencia **MIT** (archivo `LICENSE`).
 ## Créditos y declaración de autoría
 
 - **Autoría:** el diseño del juego, los requisitos y los diagramas RAPTOR de las Fases 1 y 2 son del equipo. El código de las Fases 3 en adelante se basa en esos diagramas.
-- **Código de terceros:** ninguno. Solo se usa la biblioteca estándar de Python.
-- **Librerías:** pygame-ce (ver `requirements.txt`).
+- **Bibliotecas de terceros:** pygame-ce; sus dependencias se especifican en `requirements.txt`.
 - **Recursos de audio:** archivos MP3 en `sonidos/`.
-- **Herramientas de IA:** se usó **Claude (Anthropic)** para traducir los diagramas DF1, DF2 y DF3 a Python, redactar este README y preparar el archivo de licencia. El equipo revisó el código contra los diagramas de la Fase 2 y lo probó con las jugadas de la tabla «Pruebas rápidas».
+- **Herramientas de IA:** se usó **Claude (Anthropic)** para traducir los diagramas DF1, DF2 y DF3 a Python, redactar este README y preparar el archivo de licencia. El equipo revisó el código contra los diagramas de la Fase 2.

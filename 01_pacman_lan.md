@@ -41,13 +41,13 @@
 
 ## Reglas de asignación
 
-En cada ronda se sortea uno de los cinco puestos como Pac-Man. Si el puesto sorteado está ocupado por IA, la IA controla a Pac-Man; los otros cuatro puestos son fantasmas.
+En la primera ronda se sortea uno de los cinco puestos como Pac-Man. En cada ronda siguiente, el rol avanza al puesto siguiente y recorre los cinco puestos; así, cada puesto es Pac-Man una vez en las cinco rondas. Si el puesto corresponde a una IA, la IA controla a Pac-Man; los otros cuatro puestos son fantasmas.
 
 |Jugadores conectados |	Pac-Man	| Fantasmas Jugador | Fantasmas IA |
 |---------------------|---------|-------------------|--------------|
-|1	|Aleatorio (jugador o IA)	|0-1  |3-4 |
-|2	|Aleatorio (jugador o IA)	|1-2  |2-3 |
-|3	|Aleatorio (jugador o IA)	|2-3  |1-2 |
-|4	|Aleatorio (jugador o IA)	|3-4  |0-1 |
-|5	|Aleatorio (jugador)	|4  |0 |
+|1	|Sorteo inicial; luego rotación	|0-1  |3-4 |
+|2	|Sorteo inicial; luego rotación	|1-2  |2-3 |
+|3	|Sorteo inicial; luego rotación	|2-3  |1-2 |
+|4	|Sorteo inicial; luego rotación	|3-4  |0-1 |
+|5	|Sorteo inicial; luego rotación	|4  |0 |
 

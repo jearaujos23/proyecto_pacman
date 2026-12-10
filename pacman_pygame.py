@@ -95,10 +95,6 @@ def posiciones_iniciales(pacman_id):
     return posiciones
 
 
-def posicion_inicial_fantasma(pacman_id, ghost_id):
-    ghost_ids = [player_id for player_id in range(MAX_JUGADORES) if player_id != pacman_id]
-    idx_fantasma = ghost_ids.index(ghost_id)
-    return POS_FANTASMAS[idx_fantasma][:]
 DIRECCIONES = {
     pygame.K_UP: (0, -1), pygame.K_w: (0, -1),
     pygame.K_DOWN: (0, 1), pygame.K_s: (0, 1),
@@ -166,11 +162,49 @@ sound_event_id = 0
 pending_sound_events = []
 remote_sound_events = []
 last_remote_sound_event = 0
+return_to_menu_requested = False
 running = True
 
 
 def valido(x, y):
     return 0 <= x < COLUMNAS and 0 <= y < FILAS and mapa[y][x] == 0
+
+
+def posicion_reaparicion_fantasma(pacman_id, ghost_id):
+    posicion_pacman = tuple(STATE["positions"][pacman_id])
+    distancias = {posicion_pacman: 0}
+    cola = deque([posicion_pacman])
+    while cola:
+        x, y = cola.popleft()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            siguiente = (x + dx, y + dy)
+            if siguiente in distancias or not valido(*siguiente):
+                continue
+            distancias[siguiente] = distancias[(x, y)] + 1
+            cola.append(siguiente)
+
+    posiciones_ocupadas = {
+        tuple(STATE["positions"][player_id])
+        for player_id in range(MAX_JUGADORES)
+        if player_id not in (pacman_id, ghost_id) and STATE["alive"][player_id]
+    }
+    candidatas = [
+        posicion for posicion in distancias
+        if posicion != posicion_pacman and posicion not in posiciones_ocupadas
+    ]
+    if not candidatas:
+        candidatas = [
+            posicion for posicion in distancias if posicion != posicion_pacman
+        ]
+    if not candidatas:
+        raise RuntimeError("No hay una posición válida para reaparecer")
+
+    distancia_maxima = max(distancias[posicion] for posicion in candidatas)
+    posiciones_lejanas = [
+        posicion for posicion in candidatas
+        if distancias[posicion] == distancia_maxima
+    ]
+    return list(random.choice(posiciones_lejanas))
 
 
 def enviar_json(sock, data, lock=None):
@@ -199,7 +233,7 @@ def manejar_cliente(sock, player_id):
             while running:
                 data = sock.recv(4096)
                 if not data:
-                    if running:
+                    if running and STATE["phase"] != "finished":
                         NET_ERROR = "Un jugador se desconectó de la partida"
                     break
                 buffer += data.decode("utf-8")
@@ -213,17 +247,21 @@ def manejar_cliente(sock, player_id):
                         with server_lock:
                             input_directions[player_id] = tuple(direction)
     except (OSError, ValueError, json.JSONDecodeError) as error:
-        NET_ERROR = "Se perdió una conexión: " + str(error)
+        with server_lock:
+            is_current_connection = server_connections.get(player_id) is sock
+        if is_current_connection and STATE["phase"] != "finished":
+            NET_ERROR = "Se perdió una conexión: " + str(error)
     finally:
         with server_lock:
-            server_connections.pop(player_id, None)
+            if server_connections.get(player_id) is sock:
+                server_connections.pop(player_id, None)
 
 
-def aceptar_clientes():
+def aceptar_clientes(listener_socket):
     global NET_ERROR
     while running:
         try:
-            sock, _ = listener.accept()
+            sock, _ = listener_socket.accept()
             if STATE["phase"] != "lobby":
                 enviar_json(sock, {"type": "rejected", "reason": "La partida ya comenzó"})
                 sock.close()
@@ -245,7 +283,7 @@ def aceptar_clientes():
             network_threads.append(thread)
             thread.start()
         except OSError as error:
-            if running:
+            if running and listener is listener_socket:
                 NET_ERROR = "No se pudo aceptar la conexión: " + str(error)
             break
 
@@ -262,7 +300,7 @@ def iniciar_anfitrion():
         listener = None
         raise
     MODE = "host"
-    thread = threading.Thread(target=aceptar_clientes, daemon=True)
+    thread = threading.Thread(target=aceptar_clientes, args=(listener,), daemon=True)
     network_threads.append(thread)
     thread.start()
 
@@ -296,7 +334,7 @@ def conectar(ip):
 
 
 def recibir_estado(stream):
-    global REMOTE_STATE, NET_ERROR
+    global REMOTE_STATE, NET_ERROR, return_to_menu_requested
     try:
         while running:
             line = stream.readline()
@@ -308,8 +346,11 @@ def recibir_estado(stream):
                     REMOTE_STATE = message["state"]
                     remote_sound_events.extend(message.get("events", []))
                 NET_ERROR = message.get("error", "")
+            elif message.get("type") == "return_to_menu":
+                return_to_menu_requested = True
+                return
     except (OSError, ValueError, json.JSONDecodeError, ConnectionError) as error:
-        if running:
+        if running and stream is client_stream:
             NET_ERROR = str(error)
 
 
@@ -455,18 +496,27 @@ def dibujar_partida(state, own_id):
         FUENTE_PEQUENA.render("Fantasma que sobreviva hasta el final: +200 | ESC salir", True, BLANCO),
         (10, FILAS * TAM + 94),
     )
+    if state["phase"] == "finished" and state.get("round") == TOTAL_RONDAS:
+        pantalla.blit(
+            FUENTE_PEQUENA.render("M - Volver al menú (H crear partida | J unirse)", True, CIAN),
+            (10, FILAS * TAM + 119),
+        )
     pygame.display.flip()
+
+
+def seleccionar_pacman_id(ronda, pacman_anterior):
+    if ronda == 1:
+        return random.randrange(MAX_JUGADORES)
+    return (pacman_anterior + 1) % MAX_JUGADORES
 
 
 def comenzar_partida(ronda=1):
     global STATE, input_directions, objetivos_ia, last_move, survival_clock
     scores = STATE["scores"][:]
+    pacman_anterior = STATE["pacman_id"]
     with server_lock:
         human_ids = {0} | set(server_connections.keys())
-    pacman_candidates = list(range(MAX_JUGADORES))
-    if ronda > 1:
-        pacman_candidates.remove(STATE["pacman_id"])
-    pacman_id = random.choice(pacman_candidates)
+    pacman_id = seleccionar_pacman_id(ronda, pacman_anterior)
     STATE = nuevo_estado(pacman_id)
     STATE["scores"] = scores
     STATE["player_count"] = len(human_ids)
@@ -703,7 +753,7 @@ def actualizar_partida():
             STATE["ghost_lives"][player_id] = max(0, STATE["ghost_lives"][player_id] - 1)
             STATE["lives"][player_id] = STATE["ghost_lives"][player_id]
             if STATE["ghost_lives"][player_id] > 0:
-                STATE["positions"][player_id] = posicion_inicial_fantasma(
+                STATE["positions"][player_id] = posicion_reaparicion_fantasma(
                     pacman_id, player_id
                 )
                 STATE["directions"][player_id] = [1, 0]
@@ -829,6 +879,59 @@ def iniciar_interfaz():
         pygame.display.flip()
 
 
+def volver_al_menu():
+    global MODE, LOCAL_ID, NET_ERROR, REMOTE_STATE, STATE
+    global listener, client_socket, client_stream, return_to_menu_requested
+
+    if MODE == "host":
+        with server_lock:
+            connections = list(server_connections.values())
+        for connection in connections:
+            try:
+                enviar_json(connection, {"type": "return_to_menu"})
+            except OSError:
+                pass
+
+    MODE = ""
+    old_listener = listener
+    listener = None
+    if old_listener:
+        old_listener.close()
+
+    old_stream = client_stream
+    client_stream = None
+    if old_stream:
+        old_stream.close()
+    old_client_socket = client_socket
+    client_socket = None
+    if old_client_socket:
+        try:
+            old_client_socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        old_client_socket.close()
+
+    with server_lock:
+        connections = list(server_connections.values())
+        server_connections.clear()
+    for connection in connections:
+        try:
+            connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        connection.close()
+
+    LOCAL_ID = 0
+    NET_ERROR = ""
+    return_to_menu_requested = False
+    STATE = nuevo_estado()
+    with STATE_LOCK:
+        REMOTE_STATE = None
+        remote_sound_events.clear()
+    pending_sound_events.clear()
+    iniciar_interfaz()
+
+
 iniciar_interfaz()
 
 last_broadcast = 0
@@ -839,6 +942,27 @@ while running:
             evento.type == pygame.KEYDOWN and evento.key == pygame.K_ESCAPE
         ):
             running = False
+        elif (
+            evento.type == pygame.KEYDOWN
+            and evento.key == pygame.K_m
+            and MODE == "host"
+            and STATE["phase"] == "finished"
+            and STATE["round"] == TOTAL_RONDAS
+        ):
+            volver_al_menu()
+        elif (
+            evento.type == pygame.KEYDOWN
+            and evento.key == pygame.K_m
+            and MODE == "client"
+        ):
+            with STATE_LOCK:
+                client_state = REMOTE_STATE
+            if (
+                client_state
+                and client_state["phase"] == "finished"
+                and client_state["round"] == TOTAL_RONDAS
+            ):
+                volver_al_menu()
         elif (
             evento.type == pygame.KEYDOWN
             and evento.key == pygame.K_SPACE
@@ -855,6 +979,9 @@ while running:
                     enviar_json(client_socket, {"direction": list(direction)})
                 except OSError as error:
                     NET_ERROR = "No se pudo enviar el movimiento: " + str(error)
+
+    if return_to_menu_requested:
+        volver_al_menu()
 
     if MODE == "host":
         with server_lock:

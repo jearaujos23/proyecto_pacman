@@ -351,7 +351,11 @@ def recibir_estado(stream):
                 return
     except (OSError, ValueError, json.JSONDecodeError, ConnectionError) as error:
         if running and stream is client_stream:
-            NET_ERROR = str(error)
+            NET_ERROR = (
+                "El anfitrión cerró la partida"
+                if isinstance(error, OSError)
+                else str(error)
+            )
 
 
 def obtener_ip_local():
@@ -368,6 +372,24 @@ def obtener_ip_local():
 def dibujar_texto(text, y, font=FUENTE, color=BLANCO):
     surface = font.render(text, True, color)
     pantalla.blit(surface, (ANCHO // 2 - surface.get_width() // 2, y))
+
+
+def es_aviso_salida_partida():
+    return NET_ERROR in (
+        "Un jugador se desconectó de la partida",
+        "El anfitrión cerró la partida",
+    ) or NET_ERROR.startswith("Se perdió una conexión:")
+
+
+def dibujar_opciones_salida():
+    if MODE in ("host", "client") and es_aviso_salida_partida():
+        dibujar_texto(
+            "M - Volver al menú | Q - Salir del juego",
+            ALTO // 2 + 82,
+            FUENTE_PEQUENA,
+            CIAN,
+        )
+
 
 def reproducir_sonido(nombre, cooldown_ms=0):
     sonido = SONIDOS.get(nombre)
@@ -939,9 +961,20 @@ while running:
     reloj.tick(60)
     for evento in pygame.event.get():
         if evento.type == pygame.QUIT or (
-            evento.type == pygame.KEYDOWN and evento.key == pygame.K_ESCAPE
+            evento.type == pygame.KEYDOWN
+            and (
+                evento.key == pygame.K_ESCAPE
+                or (evento.key == pygame.K_q and es_aviso_salida_partida())
+            )
         ):
             running = False
+        elif (
+            evento.type == pygame.KEYDOWN
+            and evento.key == pygame.K_m
+            and MODE in ("host", "client")
+            and es_aviso_salida_partida()
+        ):
+            volver_al_menu()
         elif (
             evento.type == pygame.KEYDOWN
             and evento.key == pygame.K_m
@@ -1008,6 +1041,7 @@ while running:
             if NET_ERROR:
                 overlay = FUENTE.render(NET_ERROR, True, ROJO)
                 pantalla.blit(overlay, (ANCHO // 2 - overlay.get_width() // 2, ALTO // 2 + 48))
+            dibujar_opciones_salida()
             pygame.display.flip()
         else:
             pantalla.fill(NEGRO)
@@ -1015,6 +1049,9 @@ while running:
             dibujar_texto("IP: {}  |  Puerto: {}".format(obtener_ip_local(), PUERTO), 235, FUENTE, CIAN)
             dibujar_texto("Jugadores conectados: {}/5".format(count), 295)
             dibujar_texto("ESPACIO inicia la partida | Fantasmas faltantes: IA", 345, FUENTE_PEQUENA)
+            if NET_ERROR:
+                dibujar_texto(NET_ERROR, 400, FUENTE_PEQUENA, ROJO)
+            dibujar_opciones_salida()
             pygame.display.flip()
     elif MODE == "client":
         reproducir_eventos_remotos()
@@ -1030,6 +1067,7 @@ while running:
             if NET_ERROR:
                 overlay = FUENTE.render(NET_ERROR, True, ROJO)
                 pantalla.blit(overlay, (ANCHO // 2 - overlay.get_width() // 2, ALTO // 2 + 48))
+            dibujar_opciones_salida()
             pygame.display.flip()
         else:
             pantalla.fill(NEGRO)
@@ -1040,6 +1078,7 @@ while running:
             dibujar_texto("Esperando a que el anfitrión inicie...", 345, FUENTE_PEQUENA)
             if NET_ERROR:
                 dibujar_texto(NET_ERROR, 400, FUENTE_PEQUENA, ROJO)
+            dibujar_opciones_salida()
             pygame.display.flip()
 
 if listener:

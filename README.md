@@ -68,3 +68,6 @@ Este proyecto se publica bajo la licencia **MIT** (archivo `LICENSE`).
 - **Bibliotecas de terceros:** pygame-ce; sus dependencias se especifican en `requirements.txt`.
 - **Recursos de audio:** archivos MP3 en `sonidos/`.
 - **Herramientas de IA:** se usó **Claude (Anthropic)** para traducir los diagramas DF1, DF2 y DF3 a Python, redactar este README y preparar el archivo de licencia. El equipo revisó el código contra los diagramas de la Fase 2.
+
+Video link:
+https://1drv.ms/v/c/bd781ab2418f6cef/IQBEUY04ah_5RLc9E0CuYbKRAbma0jXrKv2aTDx2efIAcgU?e=omnLeM
